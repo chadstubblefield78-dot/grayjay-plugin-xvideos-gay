@@ -6,9 +6,9 @@
     "authorUrl": "https://github.com/chadstubblefield78-dot",
     "sourceUrl": "https://raw.githubusercontent.com/chadstubblefield78-dot/grayjay-plugin-xvideos-gay/refs/heads/gay-category/XVideosConfig.json",
     "repositoryUrl": "https://github.com/chadstubblefield78-dot/grayjay-plugin-xvideos-gay",
-    "scriptUrl": "./XVideosScript.js",
-    "version": 4,
-    "iconUrl": "./icon.png",
+    "scriptUrl": "https://githubusercontent.com",
+    "version": 5,
+    "iconUrl": "https://githubusercontent.com",
     "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567892",
     "scriptSignature": "",
     "scriptPublicKey": "",
@@ -22,6 +22,9 @@
     "changelog": {
         "4": [
             "Update sourceUrl"
+        ],
+        "5": [
+            "Use explicit raw URLs for scriptUrl and iconUrl and add version=gay to categories"
         ]
     }
 }
