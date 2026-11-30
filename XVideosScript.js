@@ -503,7 +503,7 @@ source.getHome = function (continuationToken) {
  */
 function getHomePlaylists() {
     try {
-        const url = `${BASE_URL}/categories`;
+        const url = `${BASE_URL}/categories?country=US&language=en&version=gay`;
         const data = makeApiRequest(url, 'GET', API_HEADERS, null, 'home categories');
 
         // API v6 response structure: { result: true, code: 0, data: { categories: [...] } }
@@ -1723,7 +1723,7 @@ source.searchPlaylists = function (query, type, order, filters, continuationToke
 function searchCategoryPlaylists(query) {
     try {
         // Fetch categories from categories endpoint
-        const url = `${BASE_URL}/categories`;
+        const url = `${BASE_URL}/categories?country=US&language=en&version=gay`;
         const data = makeApiRequest(url, 'GET', API_HEADERS, null, 'category search');
 
         // API v6 response structure
