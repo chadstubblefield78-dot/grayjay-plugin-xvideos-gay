@@ -1,10 +1,10 @@
 const PLATFORM = "XVideos";
-const BASE_URL = "https://xvideos.com";
+const BASE_URL = "https://www.xvideos.com";
 const HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.9",
-    "Referer": "https://xvideos.com/gay",
+    "Referer": "https://www.xvideos.com/gay",
     "Cookie": "age_verified=1; version=gay"
 };
 
@@ -36,7 +36,7 @@ source.isContentDetailsUrl = function (url) {
 };
 
 source.getContentDetails = function (url) {
-    let cleanUrl = url.replace("://xvideos.com", "://xvideos.com").replace(/\/$/, "");
+    let cleanUrl = url.replace("://xvideos.com", "://www.xvideos.com").replace(/\/$/, "");
 
     // Extract numeric ID if URL is a bare ID link like /video.82856933 or /video82856933
     const bareIdMatch = cleanUrl.match(/\/video\.?(\d+)$/i);
