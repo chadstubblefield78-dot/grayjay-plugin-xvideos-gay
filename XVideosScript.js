@@ -1,5 +1,9 @@
 const PLATFORM = "XVideos";
 const BASE_URL = "https://xvideos.com";
+const HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Accept-Language": "en-US,en;q=0.9"
+};
 
 let config = {};
 
@@ -24,15 +28,20 @@ source.getSearchCapabilities = function () {
     };
 };
 
-source.getVideoDetails = function (url) {
-    const resp = http.GET(url, {});
+source.isContentDetailsUrl = function (url) {
+    return /xvideos\.com\/video/i.test(url);
+};
+
+source.getContentDetails = function (url) {
+    const resp = http.GET(url, HEADERS);
     if (!resp.isOk) {
         throw new ScriptException(`Failed to load video page: ${resp.code}`);
     }
 
     const html = resp.body;
+
     const titleMatch = html.match(/setVideoTitle\(['"](.+?)['"]\)/);
-    const title = titleMatch ? titleMatch.at(1) : "Untitled Video";
+    const title = titleMatch ? titleMatch.slice(1, 2).join("") : "Untitled Video";
 
     const hlsMatch = html.match(/setVideoHLS\(['"](.+?)['"]\)/);
     const highMatch = html.match(/setVideoUrlHigh\(['"](.+?)['"]\)/);
@@ -42,33 +51,36 @@ source.getVideoDetails = function (url) {
     if (hlsMatch) {
         sources.push(new HLSSource({
             name: "HLS",
-            url: hlsMatch.at(1)
+            url: hlsMatch.slice(1, 2).join("")
         }));
     }
     if (highMatch) {
         sources.push(new VideoUrlSource({
             name: "High",
-            url: highMatch.at(1),
+            url: highMatch.slice(1, 2).join(""),
             container: "video/mp4"
         }));
     }
     if (lowMatch) {
         sources.push(new VideoUrlSource({
             name: "Low",
-            url: lowMatch.at(1),
+            url: lowMatch.slice(1, 2).join(""),
             container: "video/mp4"
         }));
     }
 
     const thumbMatch = html.match(/setThumbUrl169\(['"](.+?)['"]\)/);
-    const thumbnail = thumbMatch ? thumbMatch.at(1) : "";
+    const thumbnail = thumbMatch ? thumbMatch.slice(1, 2).join("") : "";
 
     const uploaderMatch = html.match(/<a[^>]+href="\/channels\/([^"]+)"[^>]*>([^<]+)<\/a>/);
-    const author = uploaderMatch ? new PlatformAuthorLink(
-        new PlatformID(PLATFORM, uploaderMatch.at(1), config.id),
-        uploaderMatch.at(2),
-        `${BASE_URL}/channels/${uploaderMatch.at(1)}`
-    ) : new PlatformAuthorLink(new PlatformID(PLATFORM, "unknown", config.id), "Unknown", BASE_URL);
+    const uploaderId = uploaderMatch ? uploaderMatch.slice(1, 2).join("") : "unknown";
+    const uploaderName = uploaderMatch ? uploaderMatch.slice(2, 3).join("") : "XVideos";
+
+    const author = new PlatformAuthorLink(
+        new PlatformID(PLATFORM, uploaderId, config.id),
+        uploaderName,
+        uploaderId !== "unknown" ? `${BASE_URL}/channels/${uploaderId}` : BASE_URL
+    );
 
     return new PlatformVideoDetails({
         id: new PlatformID(PLATFORM, url, config.id),
@@ -80,33 +92,31 @@ source.getVideoDetails = function (url) {
     });
 };
 
-source.isContentDetailsUrl = function (url) {
-    return /xvideos\.com\/video/i.test(url);
-};
-
 function getVideos(pageUrl, page) {
     const targetUrl = page > 1 ? `${pageUrl}${pageUrl.includes("?") ? "&" : "?"}p=${page - 1}` : pageUrl;
-    const resp = http.GET(targetUrl, {});
+    const resp = http.GET(targetUrl, HEADERS);
 
     if (!resp.isOk) {
         throw new ScriptException(`HTTP Error ${resp.code} fetching ${targetUrl}`);
     }
 
     const videos = [];
-    const blockRegex = /<div id="video_\d+"[^>]*class="[^"]*thumb-block[^"]*"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/g;
-    let match;
+    const blocks = resp.body.split(/<div id="video_\d+"/);
+    blocks.shift();
 
-    while ((match = blockRegex.exec(resp.body)) !== null) {
-        const block = match.at(1);
-        const linkMatch = block.match(/<a href="(\/video[^"]+)"[^>]*title="([^"]+)"/);
+    for (let i = 0; i < blocks.length; i++) {
+        const block = blocks.slice(i, i + 1).join("");
+        const linkMatch = block.match(/href="(\/video[^"]+)"[^>]*title="([^"]+)"/);
         const imgMatch = block.match(/data-src="([^"]+)"/) || block.match(/<img[^>]+src="([^"]+)"/);
         const durationMatch = block.match(/<span class="duration">([^<]+)<\/span>/);
 
         if (linkMatch) {
-            const videoUrl = `${BASE_URL}${linkMatch.at(1)}`;
-            const title = linkMatch.at(2);
-            const thumb = imgMatch ? imgMatch.at(1) : "";
-            const duration = parseDuration(durationMatch ? durationMatch.at(1) : "0");
+            const path = linkMatch.slice(1, 2).join("");
+            const title = linkMatch.slice(2, 3).join("");
+            const thumb = imgMatch ? imgMatch.slice(1, 2).join("") : "";
+            const durationStr = durationMatch ? durationMatch.slice(1, 2).join("") : "0";
+
+            const videoUrl = `${BASE_URL}${path}`;
 
             videos.push(new PlatformVideo({
                 id: new PlatformID(PLATFORM, videoUrl, config.id),
@@ -114,7 +124,7 @@ function getVideos(pageUrl, page) {
                 thumbnails: new Thumbnails([new Thumbnail(thumb, 0)]),
                 author: new PlatformAuthorLink(new PlatformID(PLATFORM, "xvideos", config.id), "XVideos", BASE_URL),
                 uploadDate: 0,
-                duration: duration,
+                duration: parseDuration(durationStr),
                 viewCount: 0,
                 url: videoUrl,
                 isLive: false
@@ -122,11 +132,9 @@ function getVideos(pageUrl, page) {
         }
     }
 
-    const pager = new VideoPager(videos, videos.length > 0, { pageUrl, page });
-    pager.nextPage = function () {
+    return new ContentPager(videos, videos.length > 0, function () {
         return getVideos(pageUrl, page + 1);
-    };
-    return pager;
+    });
 }
 
 function parseDuration(str) {
@@ -134,8 +142,8 @@ function parseDuration(str) {
     const hours = str.match(/(\d+)\s*h/);
     const mins = str.match(/(\d+)\s*min/);
     const secs = str.match(/(\d+)\s*sec/);
-    if (hours) seconds += parseInt(hours.at(1), 10) * 3600;
-    if (mins) seconds += parseInt(mins.at(1), 10) * 60;
-    if (secs) seconds += parseInt(secs.at(1), 10);
+    if (hours) seconds += parseInt(hours.slice(1, 2).join(""), 10) * 3600;
+    if (mins) seconds += parseInt(mins.slice(1, 2).join(""), 10) * 60;
+    if (secs) seconds += parseInt(secs.slice(1, 2).join(""), 10);
     return seconds;
 }
