@@ -1,10 +1,10 @@
 const PLATFORM = "XVideos";
-const BASE_URL = "https://www.xvideos.com";
+const BASE_URL = "https://xvideos.com";
 const HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.9",
-    "Referer": "https://www.xvideos.com/gay",
+    "Referer": "https://xvideos.com/gay",
     "Cookie": "age_verified=1; version=gay"
 };
 
@@ -32,19 +32,21 @@ source.getSearchCapabilities = function () {
 };
 
 source.isContentDetailsUrl = function (url) {
-    return /xvideos\.com\/video/i.test(url);
+    return /xvideos\.com\/(?:video|embedframe)/i.test(url);
 };
 
 source.getContentDetails = function (url) {
-    // Ensure www. is used and append a valid slug if missing
-    let cleanUrl = url.replace("://xvideos.com", "://www.xvideos.com").replace(/\/$/, "");
-    if (/\/video\.[a-z0-9]+$/i.test(cleanUrl) || /\/video\d+$/i.test(cleanUrl)) {
-        cleanUrl = cleanUrl + "/video";
-    }
+    let cleanUrl = url.replace("://xvideos.com", "://://xvideos.com").replace(/\/$/, "");
 
-    const resp = http.GET(cleanUrl, HEADERS, false);
+    // Extract numeric ID if URL is a bare ID link like /video.82856933 or /video82856933
+    const bareIdMatch = cleanUrl.match(/\/video\.?(\d+)$/i);
+    const fetchUrl = bareIdMatch
+        ? `${BASE_URL}/embedframe/${bareIdMatch[1]}`
+        : cleanUrl;
+
+    const resp = http.GET(fetchUrl, HEADERS, false);
     if (!resp.isOk) {
-        throw new ScriptException(`Failed to load video page (${resp.code}) for ${cleanUrl}`);
+        throw new ScriptException(`Failed to load video page (${resp.code}) for ${fetchUrl}`);
     }
 
     const html = resp.body;
@@ -116,7 +118,7 @@ function getVideos(pageUrl, page) {
     }
 
     const videos = [];
-    const blocks = resp.body.split(/id=["']video_\d+["']/);
+    const blocks = resp.body.split(/<div[^>]+class=["'][^"']*thumb-block[^"']*["']/i);
     blocks.shift();
 
     if (blocks.length === 0) {
@@ -125,13 +127,16 @@ function getVideos(pageUrl, page) {
 
     for (let i = 0; i < blocks.length; i++) {
         const block = blocks[i];
-        const linkMatch = block.match(/href=["'](\/video[^"']+)["'][^>]*title=["']([^"']+)["']/);
-        const imgMatch = block.match(/data-src=["']([^"']+)["']/) || block.match(/<img[^>]+src=["']([^"']+)["']/);
-        const durationMatch = block.match(/<span class=["']duration["']>([^<]+)<\/span>/);
+        const linkMatch = block.match(/href=["'](\/video[^"']+)["'][^>]*title=["']([^"']+)["']/i)
+            || block.match(/title=["']([^"']+)["'][^>]*href=["'](\/video[^"']+)["']/i);
+        const imgMatch = block.match(/data-src=["']([^"']+)["']/i)
+            || block.match(/<img[^>]+src=["']([^"']+)["']/i);
+        const durationMatch = block.match(/<span class=["']duration["']>([^<]+)<\/span>/i);
 
         if (linkMatch) {
-            const path = linkMatch[1];
-            const title = decodeEntities(linkMatch[2]);
+            const isTitleFirst = !linkMatch[1].startsWith("/");
+            const path = isTitleFirst ? linkMatch[2] : linkMatch[1];
+            const title = decodeEntities(isTitleFirst ? linkMatch[1] : linkMatch[2]);
             const thumb = imgMatch ? imgMatch[1] : "";
             const durationStr = durationMatch ? durationMatch[1] : "0";
             const videoUrl = `${BASE_URL}${path}`;
@@ -139,7 +144,7 @@ function getVideos(pageUrl, page) {
             videos.push(new PlatformVideo({
                 id: new PlatformID(PLATFORM, videoUrl, config.id),
                 name: title,
-                thumbnails: new Thumbnails([new Thumbnail(thumb, 0)]),
+                thumbnails: new Thumbnails(thumb ? [new Thumbnail(thumb, 0)] : []),
                 author: new PlatformAuthorLink(new PlatformID(PLATFORM, "xvideos", config.id), "XVideos", BASE_URL),
                 uploadDate: 0,
                 duration: parseDuration(durationStr),
