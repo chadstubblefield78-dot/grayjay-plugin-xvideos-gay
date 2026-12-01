@@ -41,7 +41,7 @@ source.getContentDetails = function (url) {
     const html = resp.body;
 
     const titleMatch = html.match(/setVideoTitle\(['"](.+?)['"]\)/);
-    const title = titleMatch ? titleMatch.slice(1, 2).join("") : "Untitled Video";
+    const title = titleMatch ? decodeEntities(titleMatch.slice(1, 2).join("")) : "Untitled Video";
 
     const hlsMatch = html.match(/setVideoHLS\(['"](.+?)['"]\)/);
     const highMatch = html.match(/setVideoUrlHigh\(['"](.+?)['"]\)/);
@@ -56,17 +56,21 @@ source.getContentDetails = function (url) {
     }
     if (highMatch) {
         sources.push(new VideoUrlSource({
-            name: "High",
+            name: "High (MP4)",
             url: highMatch.slice(1, 2).join(""),
             container: "video/mp4"
         }));
     }
     if (lowMatch) {
         sources.push(new VideoUrlSource({
-            name: "Low",
+            name: "Low (MP4)",
             url: lowMatch.slice(1, 2).join(""),
             container: "video/mp4"
         }));
+    }
+
+    if (sources.length === 0) {
+        throw new ScriptException("No playable video streams found on page.");
     }
 
     const thumbMatch = html.match(/setThumbUrl169\(['"](.+?)['"]\)/);
@@ -74,7 +78,7 @@ source.getContentDetails = function (url) {
 
     const uploaderMatch = html.match(/<a[^>]+href="\/channels\/([^"]+)"[^>]*>([^<]+)<\/a>/);
     const uploaderId = uploaderMatch ? uploaderMatch.slice(1, 2).join("") : "unknown";
-    const uploaderName = uploaderMatch ? uploaderMatch.slice(2, 3).join("") : "XVideos";
+    const uploaderName = uploaderMatch ? decodeEntities(uploaderMatch.slice(2, 3).join("")) : "XVideos";
 
     const author = new PlatformAuthorLink(
         new PlatformID(PLATFORM, uploaderId, config.id),
@@ -112,10 +116,9 @@ function getVideos(pageUrl, page) {
 
         if (linkMatch) {
             const path = linkMatch.slice(1, 2).join("");
-            const title = linkMatch.slice(2, 3).join("");
+            const title = decodeEntities(linkMatch.slice(2, 3).join(""));
             const thumb = imgMatch ? imgMatch.slice(1, 2).join("") : "";
             const durationStr = durationMatch ? durationMatch.slice(1, 2).join("") : "0";
-
             const videoUrl = `${BASE_URL}${path}`;
 
             videos.push(new PlatformVideo({
@@ -132,9 +135,11 @@ function getVideos(pageUrl, page) {
         }
     }
 
-    return new ContentPager(videos, videos.length > 0, function () {
+    const pager = new VideoPager(videos, videos.length > 0, { pageUrl: pageUrl, page: page });
+    pager.nextPage = function () {
         return getVideos(pageUrl, page + 1);
-    });
+    };
+    return pager;
 }
 
 function parseDuration(str) {
@@ -147,3 +152,13 @@ function parseDuration(str) {
     if (secs) seconds += parseInt(secs.slice(1, 2).join(""), 10);
     return seconds;
 }
+
+function decodeEntities(str) {
+    return str
+        .replace(/&amp;/g, "&")
+        .replace(/&quot;/g, "\"")
+        .replace(/&#039;/g, "'")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">");
+}
+
