@@ -2,7 +2,10 @@ const PLATFORM = "XVideos";
 const BASE_URL = "https://xvideos.com";
 const HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-    "Accept-Language": "en-US,en;q=0.9"
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Referer": "https://xvideos.com/gay",
+    "Cookie": "age_verified=1; version=gay"
 };
 
 let config = {};
@@ -33,9 +36,14 @@ source.isContentDetailsUrl = function (url) {
 };
 
 source.getContentDetails = function (url) {
-    const resp = http.GET(url, HEADERS);
+    let cleanUrl = url.replace(/\/$/, "");
+    if (/\/video\.[a-z0-9]+$/i.test(cleanUrl)) {
+        cleanUrl = cleanUrl + "/_";
+    }
+
+    const resp = http.GET(cleanUrl, HEADERS);
     if (!resp.isOk) {
-        throw new ScriptException(`Failed to load video page: ${resp.code}`);
+        throw new ScriptException(`Failed to load video page (${resp.code}) for ${cleanUrl}`);
     }
 
     const html = resp.body;
@@ -70,7 +78,7 @@ source.getContentDetails = function (url) {
     }
 
     if (sources.length === 0) {
-        throw new ScriptException("No playable video streams found on page.");
+        throw new ScriptException("No playable streams found (page HTML length: " + html.length + ")");
     }
 
     const thumbMatch = html.match(/setThumbUrl169\(['"](.+?)['"]\)/);
@@ -105,14 +113,18 @@ function getVideos(pageUrl, page) {
     }
 
     const videos = [];
-    const blocks = resp.body.split(/<div id="video_\d+"/);
+    const blocks = resp.body.split(/id=["']video_\d+["']/);
     blocks.shift();
+
+    if (blocks.length === 0) {
+        throw new ScriptException("0 video blocks parsed (HTML length: " + resp.body.length + ")");
+    }
 
     for (let i = 0; i < blocks.length; i++) {
         const block = blocks.slice(i, i + 1).join("");
-        const linkMatch = block.match(/href="(\/video[^"]+)"[^>]*title="([^"]+)"/);
-        const imgMatch = block.match(/data-src="([^"]+)"/) || block.match(/<img[^>]+src="([^"]+)"/);
-        const durationMatch = block.match(/<span class="duration">([^<]+)<\/span>/);
+        const linkMatch = block.match(/href=["'](\/video[^"']+)["'][^>]*title=["']([^"']+)["']/);
+        const imgMatch = block.match(/data-src=["']([^"']+)["']/) || block.match(/<img[^>]+src=["']([^"']+)["']/);
+        const durationMatch = block.match(/<span class=["']duration["']>([^<]+)<\/span>/);
 
         if (linkMatch) {
             const path = linkMatch.slice(1, 2).join("");
@@ -161,4 +173,3 @@ function decodeEntities(str) {
         .replace(/&lt;/g, "<")
         .replace(/&gt;/g, ">");
 }
-
