@@ -36,7 +36,7 @@ source.isContentDetailsUrl = function (url) {
 };
 
 source.getContentDetails = function (url) {
-    let cleanUrl = url.replace("://xvideos.com", "://://xvideos.com").replace(/\/$/, "");
+    let cleanUrl = url.replace("://xvideos.com", "://xvideos.com").replace(/\/$/, "");
 
     // Extract numeric ID if URL is a bare ID link like /video.82856933 or /video82856933
     const bareIdMatch = cleanUrl.match(/\/video\.?(\d+)$/i);
