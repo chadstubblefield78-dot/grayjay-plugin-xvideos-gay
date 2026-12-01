@@ -7,7 +7,7 @@
     "sourceUrl": "https://raw.githubusercontent.com/chadstubblefield78-dot/grayjay-plugin-xvideos-gay/refs/heads/gay-category/XVideosConfig.json",
     "repositoryUrl": "https://github.com/chadstubblefield78-dot/grayjay-plugin-xvideos-gay",
     "scriptUrl": "https://raw.githubusercontent.com/chadstubblefield78-dot/grayjay-plugin-xvideos-gay/refs/heads/gay-category/XVideosScript.js",
-    "version": 7,
+    "version": 8,
     "iconUrl": "https://raw.githubusercontent.com/chadstubblefield78-dot/grayjay-plugin-xvideos-gay/refs/heads/gay-category/icon.png",
     "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567892",
     "scriptSignature": "",
@@ -15,9 +15,12 @@
     "packages": ["Http"],
     "allowEval": false,
     "allowUrls": [
+        "www.xvideos.com",
         ".xv-app1.com",
-        ".cdn77-pic.xvideos-cdn.com",
+        ".xvideos-cdn.com",
         ".xvideos.com"
+    ],
+
     ],
     "changelog": {
         "4": [
