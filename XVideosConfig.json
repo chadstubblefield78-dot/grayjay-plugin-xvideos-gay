@@ -1,17 +1,17 @@
 {
-	"name": "XVideos (Gay Male Only)",
-	"description": "Gay-male-only XVideos plugin for Grayjay with playlists, channels, and search",
+	"name": "XVideos Gay (Male Only)",
+	"description": "Gay-male-only XVideos video platform plugin for Grayjay with playlists, channels, and search",
+	"platformUrl": "https://www.xvideos.com",
 	"author": "Chad Stubblefield",
 	"authorUrl": "https://github.com/chadstubblefield78-dot",
-	"platformUrl": "https://www.xvideos.com",
-	"sourceUrl": "https://raw.githubusercontent.com/chadstubblefield78-dot/grayjay-xvideos-gay/main/XVideosConfig.json",
-	"repositoryUrl": "https://github.com/chadstubblefield78-dot/grayjay-xvideos-gay",
-	"scriptUrl": "https://raw.githubusercontent.com/chadstubblefield78-dot/grayjay-xvideos-gay/main/XVideosScript.js",
-	"version": 12,
-	"scriptPublicKey": "",
-	"scriptSignature": "",
+	"sourceUrl": "https://raw.githubusercontent.com/chadstubblefield78-dot/grayjay-plugin-xvideos-gay/refs/heads/gay/XVideosConfig.json",
+	"repositoryUrl": "https://github.com/chadstubblefield78-dot/grayjay-plugin-xvideos-gay",
+	"scriptUrl": "./XVideosScript.js",
+	"version": 13,
 	"iconUrl": "https://www.xvideos.com/favicon.ico",
 	"id": "5c1a9e30-7b24-4f88-a3d1-1e6f4b9c2a80",
+	"scriptSignature": "",
+	"scriptPublicKey": "",
 	"packages": [
 		"Http",
 		"DOMParser"
@@ -22,6 +22,8 @@
 		"xvideos.com",
 		".xvideos.com",
 		"xvideos-cdn.com",
-		".xvideos-cdn.com"
+		".xvideos-cdn.com",
+		".xv-app1.com",
+		".cdn77-pic.xvideos-cdn.com"
 	]
 }
