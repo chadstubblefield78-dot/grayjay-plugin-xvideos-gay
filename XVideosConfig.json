@@ -1,31 +1,27 @@
 {
-    "name": "XVideos Gay",
-    "description": "XVideos video platform plugin for Grayjay",
-    "platformUrl": "https://www.xvideos.com",
-    "author": "chadstubblefield78-dot",
-    "authorUrl": "https://github.com/chadstubblefield78-dot",
-    "sourceUrl": "https://raw.githubusercontent.com/chadstubblefield78-dot/grayjay-plugin-xvideos-gay/refs/heads/gay-category/XVideosConfig.json",
-    "repositoryUrl": "https://github.com/chadstubblefield78-dot/grayjay-plugin-xvideos-gay",
-    "scriptUrl": "https://raw.githubusercontent.com/chadstubblefield78-dot/grayjay-plugin-xvideos-gay/refs/heads/gay-category/XVideosScript.js",
-    "version": 9,
-    "iconUrl": "https://raw.githubusercontent.com/chadstubblefield78-dot/grayjay-plugin-xvideos-gay/refs/heads/gay-category/icon.png",
-    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567892",
-    "scriptSignature": "",
-    "scriptPublicKey": "",
-    "packages": ["Http"],
-    "allowEval": false,
-    "allowUrls": [
-        "www.xvideos.com",
-        ".xv-app1.com",
-        ".xvideos-cdn.com",
-        ".xvideos.com"
-    ],
-    "changelog": {
-        "4": [
-            "Update sourceUrl"
-        ],
-        "5": [
-            "Use explicit raw URLs for scriptUrl and iconUrl and add version=gay to categories"
-        ]
-    }
+	"name": "XVideos (Gay Male Only)",
+	"description": "Gay-male-only XVideos plugin for Grayjay with playlists, channels, and search",
+	"author": "Chad Stubblefield",
+	"authorUrl": "https://github.com/chadstubblefield78-dot",
+	"platformUrl": "https://www.xvideos.com",
+	"sourceUrl": "https://raw.githubusercontent.com/chadstubblefield78-dot/grayjay-xvideos-gay/main/XVideosConfig.json",
+	"repositoryUrl": "https://github.com/chadstubblefield78-dot/grayjay-xvideos-gay",
+	"scriptUrl": "https://raw.githubusercontent.com/chadstubblefield78-dot/grayjay-xvideos-gay/main/XVideosScript.js",
+	"version": 12,
+	"scriptPublicKey": "",
+	"scriptSignature": "",
+	"iconUrl": "https://www.xvideos.com/favicon.ico",
+	"id": "5c1a9e30-7b24-4f88-a3d1-1e6f4b9c2a80",
+	"packages": [
+		"Http",
+		"DOMParser"
+	],
+	"allowAllHttpHeaderAccess": true,
+	"allowEval": true,
+	"allowUrls": [
+		"xvideos.com",
+		".xvideos.com",
+		"xvideos-cdn.com",
+		".xvideos-cdn.com"
+	]
 }
