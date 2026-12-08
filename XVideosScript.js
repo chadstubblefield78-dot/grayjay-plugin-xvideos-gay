@@ -1,182 +1,389 @@
+const URL_BASE = "https://www.xvideos.com";
+const HOME_PATH = "/gay";
 const PLATFORM = "XVideos";
-const BASE_URL = "https://www.xvideos.com";
-const HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    "Accept-Language": "en-US,en;q=0.9",
-    "Referer": "https://www.xvideos.com/gay",
-    "Cookie": "age_verified=1; version=gay"
+const PLATFORM_CLAIMTYPE = 3;
+
+const EXCLUDED_TERMS_REGEX = /\b(straight|hetero|lesbian|milf|cougar|shemale|ladyboy|trans|tranny|tgirl|ts|ftm|femboy|sissy|crossdresser|pussy|vagina|clit|squirt|cuckold|solo\s*female|female\s*orgasm|pussy\s*licking|big\s*tits|small\s*tits|bbw)\b/i;
+const EXCLUDED_URL_REGEX = /\/(lesbian|milf|trans|shemale|ladyboy|straight|female|femboy|sissy)(?:[\/?#_-]|$)/i;
+
+var config = {};
+var state = {};
+
+var headers = {
+	"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:143.0) Gecko/20100101 Firefox/143.0",
+	"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+	"Accept-Language": "en-US,en;q=0.5"
 };
 
-let config = {};
+function isAllowedGayMale(title, url) {
+	const text = String(title || "");
+	const href = String(url || "");
+	if (EXCLUDED_TERMS_REGEX.test(text)) return false;
+	if (EXCLUDED_URL_REGEX.test(href)) return false;
+	return true;
+}
 
-source.enable = function (conf) {
-    config = conf ?? {};
+function normalizeXVideosUrl(url) {
+	if (!url) return "";
+	let clean = String(url).trim();
+	if (clean.startsWith("//")) clean = "https:" + clean;
+	else if (clean.startsWith("/")) clean = URL_BASE + clean;
+	return clean.replace(/^https?:\/\/([a-z0-9-]+\.)?xvideos\.com/i, URL_BASE);
+}
+
+function extractVideoId(url) {
+	const m = String(url || "").match(/\/(?:video|gay)\.?([a-z0-9_-]+)/i) || String(url || "").match(/(\d{5,})/);
+	return m ? m[1] : String(url || "");
+}
+
+function getAttrSafe(el, name) {
+	if (!el) return "";
+	if (typeof el.getAttribute === "function") {
+		const v = el.getAttribute(name);
+		if (v !== null && v !== undefined) return String(v);
+	}
+	if (el.attributes && typeof el.attributes === "object") {
+		if (name in el.attributes && el.attributes[name] !== null && el.attributes[name] !== undefined) {
+			return String(el.attributes[name]);
+		}
+	}
+	if (name in el && el[name] !== null && el[name] !== undefined && typeof el[name] !== "function") {
+		return String(el[name]);
+	}
+	return "";
+}
+
+function pickImage(el) {
+	if (!el) return "";
+	for (const attr of ["data-src", "src", "data-original", "data-thumb", "data-poster"]) {
+		let val = getAttrSafe(el, attr);
+		if (!val || val.startsWith("data:image/")) continue;
+		val = val.replace(/&amp;/g, "&");
+		if (val.startsWith("//")) return "https:" + val;
+		if (val.startsWith("/")) return URL_BASE + val;
+		return val;
+	}
+	return "";
+}
+
+function parseDurationSec(str) {
+	const raw = String(str || "").trim();
+	const minMatch = raw.match(/(\d+)\s*min/i);
+	if (minMatch && !raw.includes(":")) return (parseInt(minMatch[1], 10) || 0) * 60;
+	const parts = raw.split(":").map(n => parseInt(n, 10) || 0);
+	if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+	if (parts.length === 2) return parts[0] * 60 + parts[1];
+	return parts[0] || 0;
+}
+
+function parseCount(str) {
+	const clean = String(str || "0").trim().replace(/,/g, "");
+	const m = clean.match(/^([0-9]+(?:\.[0-9]+)?)\s*([KMB])?$/i);
+	if (!m) return 0;
+	const mult = { K: 1e3, M: 1e6, B: 1e9 }[(m[2] || "").toUpperCase()] || 1;
+	return Math.round(parseFloat(m[1]) * mult);
+}
+
+function fetchPage(url) {
+	const resp = http.GET(url, headers);
+	if (!resp || !resp.isOk) {
+		throw new ScriptException(`Request failed (${resp ? resp.code : -1}) for ${url}`);
+	}
+	return resp.body || "";
+}
+
+function buildXVideosUrl(mode, query, page) {
+	if (mode === "search" && query) {
+		const q = encodeURIComponent(query + " gay");
+		return page > 1 ? `${URL_BASE}/?k=${q}&p=${page - 1}` : `${URL_BASE}/?k=${q}`;
+	}
+	if (mode === "playlists" && query) {
+		const q = encodeURIComponent(query + " gay");
+		return page > 1 ? `${URL_BASE}/?k=${q}&typef=playlists&p=${page - 1}` : `${URL_BASE}/?k=${q}&typef=playlists`;
+	}
+	return page > 1 ? `${URL_BASE}${HOME_PATH}/${page - 1}` : `${URL_BASE}${HOME_PATH}`;
+}
+
+function parseXVideosItems(dom) {
+	const rawCards = dom.querySelectorAll(".mozaique .thumb-block, .thumb-block, [id^='video_']");
+	const cards = Array.from(rawCards).filter(el => el && typeof el.querySelector === "function");
+	const seen = {};
+	const videos = [];
+
+	for (const card of cards) {
+		const link = card.querySelector(".thumb-inside .thumb a[href*='/video'], a[href*='/video']");
+		if (!link) continue;
+
+		const href = normalizeXVideosUrl(getAttrSafe(link, "href"));
+		if (!href || !href.includes("/video")) continue;
+
+		const id = getAttrSafe(card, "data-id") || extractVideoId(href);
+		if (!id || seen[id]) continue;
+
+		const img = link.querySelector("img") || card.querySelector("img");
+		const titleEl = card.querySelector(".thumb-under p.title a, .thumb-under .title a, p.title a, .title a");
+		const title = (
+			getAttrSafe(titleEl, "title") ||
+			(titleEl ? titleEl.textContent : "") ||
+			getAttrSafe(img, "alt") ||
+			getAttrSafe(link, "title") ||
+			""
+		).trim();
+
+		if (!title || !isAllowedGayMale(title, href)) continue;
+		seen[id] = true;
+
+		const thumb = pickImage(img);
+		const durEl = card.querySelector(".duration, .bg-dark .duration, [class*='duration']");
+		const viewsEl = card.querySelector(".thumb-under .metadata, .metadata");
+		const viewsMatch = viewsEl ? viewsEl.textContent.match(/([0-9.,]+\s*[KMB]?)\s*(?:views)?/i) : null;
+
+		const authorEl = card.querySelector(".thumb-under a[href*='/profiles/'], .thumb-under a[href*='/channels/'], .thumb-under a[href*='/model']");
+		const authorName = authorEl ? authorEl.textContent.trim() : PLATFORM;
+		const authorUrl = authorEl ? normalizeXVideosUrl(getAttrSafe(authorEl, "href")) : URL_BASE + HOME_PATH;
+
+		videos.push(new PlatformVideo({
+			id: new PlatformID(PLATFORM, String(id), config.id),
+			name: title,
+			thumbnails: new Thumbnails(thumb ? [new Thumbnail(thumb, 0)] : []),
+			author: new PlatformAuthorLink(new PlatformID(PLATFORM, authorName || PLATFORM, config.id), authorName || PLATFORM, authorUrl, ""),
+			datetime: undefined,
+			duration: parseDurationSec(durEl ? durEl.textContent : "0:00"),
+			viewCount: parseCount(viewsMatch ? viewsMatch[1] : "0"),
+			url: href,
+			isLive: false
+		}));
+	}
+
+	const nextLink = dom.querySelector("a.next-page, a[rel='next'], .pagination .next a");
+	const hasMore = Boolean(nextLink) || videos.length >= 20;
+	return { videos, hasMore };
+}
+
+function parseXVideosPlaylists(dom) {
+	const rawCards = dom.querySelectorAll(".thumb-block, .playlist-block, [class*='playlist']");
+	const cards = Array.from(rawCards).filter(el => el && typeof el.querySelector === "function");
+	const seen = {};
+	const playlists = [];
+
+	for (const card of cards) {
+		const link = card.querySelector("a[href*='/playlist'], a[href*='/playlists']");
+		if (!link) continue;
+
+		const href = normalizeXVideosUrl(getAttrSafe(link, "href"));
+		if (!href || seen[href]) continue;
+
+		const img = card.querySelector("img");
+		const titleEl = card.querySelector(".title a, p.title a, .title, h3, h4");
+		const title = (
+			getAttrSafe(titleEl, "title") ||
+			(titleEl ? titleEl.textContent : "") ||
+			getAttrSafe(img, "alt") ||
+			getAttrSafe(link, "title") ||
+			""
+		).trim();
+
+		if (!title || !isAllowedGayMale(title, href)) continue;
+		seen[href] = true;
+
+		const thumb = pickImage(img);
+		const authorEl = card.querySelector("a[href*='/profiles/'], a[href*='/channels/'], a[href*='/model']");
+		const authorName = authorEl ? authorEl.textContent.trim() : PLATFORM;
+		const authorUrl = authorEl ? normalizeXVideosUrl(getAttrSafe(authorEl, "href")) : URL_BASE + HOME_PATH;
+
+		playlists.push(new PlatformPlaylist({
+			id: new PlatformID(PLATFORM, href, config.id),
+			name: title,
+			thumbnails: new Thumbnails(thumb ? [new Thumbnail(thumb, 0)] : []),
+			author: new PlatformAuthorLink(new PlatformID(PLATFORM, authorName || PLATFORM, config.id), authorName || PLATFORM, authorUrl, ""),
+			url: href,
+			videoCount: 0
+		}));
+	}
+
+	return playlists;
+}
+
+class XVideosPager extends VideoPager {
+	constructor(results, hasMore, mode, query, page) {
+		super(results, hasMore, { mode, query, page });
+	}
+	nextPage() {
+		return loadXVideosFeed(this.context.mode, this.context.query, (this.context.page ?? 1) + 1);
+	}
+}
+
+function loadXVideosFeed(mode, query, page) {
+	const url = buildXVideosUrl(mode, query, page);
+	const html = fetchPage(url);
+	const dom = domParser.parseFromString(html, "text/html");
+	const { videos, hasMore } = parseXVideosItems(dom);
+	return new XVideosPager(videos, hasMore, mode, query, page);
+}
+
+source.enable = function (conf, settings, savedStateStr) {
+	config = conf ?? {};
+	if (savedStateStr) {
+		try { state = JSON.parse(savedStateStr); } catch (e) {}
+	}
+};
+
+source.saveState = function () {
+	return JSON.stringify(state);
 };
 
 source.getHome = function () {
-    return getVideos(`${BASE_URL}/gay`, 1);
+	return loadXVideosFeed("home", "", 1);
 };
 
-source.search = function (query, type, order, filters) {
-    const encodedQuery = encodeURIComponent(query);
-    return getVideos(`${BASE_URL}/?k=${encodedQuery}&typef=gay`, 1);
+source.getSearchCapabilities = () => ({
+	types: [Type.Feed.Mixed],
+	sorts: [Type.Order.Chronological],
+	filters: []
+});
+
+source.search = function (query) {
+	const q = String(query || "").trim();
+	if (!q) return loadXVideosFeed("home", "", 1);
+	return loadXVideosFeed("search", q, 1);
 };
 
-source.getSearchCapabilities = function () {
-    return {
-        types: [Type.Feed.Mixed],
-        sorts: [Type.Order.Chronological],
-        filters: []
-    };
+source.searchPlaylists = function (query) {
+	const q = String(query || "").trim();
+	const url = buildXVideosUrl("playlists", q || "gay", 1);
+	const html = fetchPage(url);
+	const dom = domParser.parseFromString(html, "text/html");
+	const playlists = parseXVideosPlaylists(dom);
+	return new PlaylistPager(playlists, false);
+};
+
+source.isPlaylistUrl = function (url) {
+	return /xvideos\.com\/(?:profiles|channels|models|pornstars)\/[^/?#]+\/playlists\/[^/?#]+/i.test(normalizeXVideosUrl(url)) ||
+		/xvideos\.com\/playlist\//i.test(normalizeXVideosUrl(url));
+};
+
+source.getPlaylist = function (url) {
+	const clean = normalizeXVideosUrl(url);
+	const html = fetchPage(clean);
+	const dom = domParser.parseFromString(html, "text/html");
+	const h1 = dom.querySelector("h1, h2");
+	const title = (h1 ? h1.textContent.trim() : "Playlist") || "Playlist";
+	const { videos, hasMore } = parseXVideosItems(dom);
+	const ogThumb = dom.querySelector("meta[property='og:image']");
+	const thumb = getAttrSafe(ogThumb, "content") || (videos[0] && videos[0].thumbnails && videos[0].thumbnails.sources && videos[0].thumbnails.sources[0] ? videos[0].thumbnails.sources[0].url : "");
+
+	return new PlatformPlaylistDetails({
+		id: new PlatformID(PLATFORM, clean, config.id),
+		name: title,
+		author: new PlatformAuthorLink(new PlatformID(PLATFORM, PLATFORM, config.id), PLATFORM, URL_BASE + HOME_PATH, ""),
+		thumbnails: new Thumbnails(thumb ? [new Thumbnail(thumb, 0)] : []),
+		url: clean,
+		videoCount: videos.length,
+		contents: new VideoPager(videos, hasMore)
+	});
+};
+
+source.isChannelUrl = function (url) {
+	return /xvideos\.com\/(?:profiles|channels|models|pornstars)\/[^/?#]+(?:\/?$|\/(?:videos|playlists)?)/i.test(normalizeXVideosUrl(url));
+};
+
+source.getChannel = function (url) {
+	const clean = normalizeXVideosUrl(url);
+	const html = fetchPage(clean);
+	const dom = domParser.parseFromString(html, "text/html");
+	const h1 = dom.querySelector("h1");
+	const name = h1 ? h1.textContent.trim() : "Channel";
+	const avatar = pickImage(dom.querySelector("img[class*='avatar'], .profile-pic img, img"));
+	const slug = clean.split("/").filter(Boolean).pop() || name;
+
+	return new PlatformChannel({
+		id: new PlatformID(PLATFORM, slug, config.id, PLATFORM_CLAIMTYPE),
+		name: name,
+		thumbnail: avatar,
+		banner: "",
+		subscribers: 0,
+		description: "",
+		url: clean,
+		links: {}
+	});
+};
+
+source.getChannelContents = function (url) {
+	const clean = normalizeXVideosUrl(url);
+	const html = fetchPage(clean);
+	const dom = domParser.parseFromString(html, "text/html");
+	const { videos, hasMore } = parseXVideosItems(dom);
+	return new VideoPager(videos, hasMore);
 };
 
 source.isContentDetailsUrl = function (url) {
-    return /xvideos\.com\/(?:video|embedframe)/i.test(url);
+	return /xvideos\.com\/video[.-][a-z0-9_-]+/i.test(normalizeXVideosUrl(url));
 };
 
 source.getContentDetails = function (url) {
-    let cleanUrl = url.replace("://xvideos.com", "://www.xvideos.com").replace(/\/$/, "");
+	const clean = normalizeXVideosUrl(url);
+	const html = fetchPage(clean);
+	const dom = domParser.parseFromString(html, "text/html");
 
-    // Extract numeric ID if URL is a bare ID link like /video.82856933 or /video82856933
-    const bareIdMatch = cleanUrl.match(/\/video\.?(\d+)$/i);
-    const fetchUrl = bareIdMatch
-        ? `${BASE_URL}/embedframe/${bareIdMatch[1]}`
-        : cleanUrl;
+	const h1 = dom.querySelector("h1");
+	const ogTitle = dom.querySelector("meta[property='og:title']");
+	const title = ((h1 ? h1.textContent : "") || getAttrSafe(ogTitle, "content") || "Untitled").trim();
 
-    const resp = http.GET(fetchUrl, HEADERS, false);
-    if (!resp.isOk) {
-        throw new ScriptException(`Failed to load video page (${resp.code}) for ${fetchUrl}`);
-    }
+	if (!isAllowedGayMale(title, clean)) {
+		throw new ScriptException("Filtered out non-gay-male content.");
+	}
 
-    const html = resp.body;
+	const sources = [];
+	const seenUrls = {};
+	const hlsMatches = html.match(/https?:\/\/[^"'\\\s<>]+\.m3u8[^"'\\\s<>]*/gi) || [];
+	const mp4Matches = html.match(/https?:\/\/[^"'\\\s<>]+\.mp4[^"'\\\s<>]*/gi) || [];
 
-    const titleMatch = html.match(/setVideoTitle\(['"](.+?)['"]\)/);
-    const title = titleMatch ? decodeEntities(titleMatch[1]) : "Untitled Video";
+	for (const raw of hlsMatches) {
+		const streamUrl = raw.replace(/\\u002F/g, "/").replace(/\\\//g, "/");
+		if (seenUrls[streamUrl]) continue;
+		seenUrls[streamUrl] = true;
+		sources.push(new HLSSource({
+			name: "HLS",
+			url: streamUrl,
+			duration: 0,
+			priority: sources.length === 0,
+			requestModifier: { headers: { "Referer": clean, "User-Agent": headers["User-Agent"] } }
+		}));
+	}
 
-    const hlsMatch = html.match(/setVideoHLS\(['"](.+?)['"]\)/);
-    const highMatch = html.match(/setVideoUrlHigh\(['"](.+?)['"]\)/);
-    const lowMatch = html.match(/setVideoUrlLow\(['"](.+?)['"]\)/);
+	for (const raw of mp4Matches) {
+		const mp4Url = raw.replace(/\\u002F/g, "/").replace(/\\\//g, "/");
+		if (seenUrls[mp4Url] || mp4Url.includes("/preview/") || mp4Url.includes("_thn")) continue;
+		seenUrls[mp4Url] = true;
+		sources.push(new VideoUrlSource({
+			name: "MP4",
+			url: mp4Url,
+			duration: 0,
+			priority: sources.length === 0,
+			requestModifier: { headers: { "Referer": clean, "User-Agent": headers["User-Agent"] } }
+		}));
+	}
 
-    const sources = [];
-    if (hlsMatch) {
-        sources.push(new HLSSource({
-            name: "HLS",
-            url: hlsMatch[1]
-        }));
-    }
-    if (highMatch) {
-        sources.push(new VideoUrlSource({
-            name: "High (MP4)",
-            url: highMatch[1],
-            container: "video/mp4"
-        }));
-    }
-    if (lowMatch) {
-        sources.push(new VideoUrlSource({
-            name: "Low (MP4)",
-            url: lowMatch[1],
-            container: "video/mp4"
-        }));
-    }
+	if (sources.length === 0) {
+		throw new ScriptException("No playable video streams found on XVideos page.");
+	}
 
-    if (sources.length === 0) {
-        throw new ScriptException("No playable streams found (page HTML length: " + html.length + ")");
-    }
+	const ogThumb = dom.querySelector("meta[property='og:image']");
+	const thumb = getAttrSafe(ogThumb, "content") || pickImage(dom.querySelector("video"));
 
-    const thumbMatch = html.match(/setThumbUrl169\(['"](.+?)['"]\)/);
-    const thumbnail = thumbMatch ? thumbMatch[1] : "";
-
-    const uploaderMatch = html.match(/<a[^>]+href="\/(?:channels|profiles|pornstars|models)\/([^"]+)"[^>]*>(?:<span[^>]*>)?([^<]+)/);
-    const uploaderId = uploaderMatch ? uploaderMatch[1] : "unknown";
-    const uploaderName = uploaderMatch ? decodeEntities(uploaderMatch[2].trim()) : "XVideos";
-
-    const author = new PlatformAuthorLink(
-        new PlatformID(PLATFORM, uploaderId, config.id),
-        uploaderName,
-        uploaderId !== "unknown" ? `${BASE_URL}/channels/${uploaderId}` : BASE_URL
-    );
-
-    return new PlatformVideoDetails({
-        id: new PlatformID(PLATFORM, cleanUrl, config.id),
-        name: title,
-        thumbnails: new Thumbnails([new Thumbnail(thumbnail, 0)]),
-        author: author,
-        url: cleanUrl,
-        video: new VideoSourceDescriptor({
-            videoSources: sources
-        })
-    });
+	return new PlatformVideoDetails({
+		id: new PlatformID(PLATFORM, extractVideoId(clean), config.id),
+		name: title,
+		thumbnails: new Thumbnails(thumb ? [new Thumbnail(thumb, 0)] : []),
+		author: new PlatformAuthorLink(new PlatformID(PLATFORM, PLATFORM, config.id), PLATFORM, URL_BASE + HOME_PATH, ""),
+		datetime: undefined,
+		duration: 0,
+		viewCount: 0,
+		url: clean,
+		isLive: false,
+		description: "",
+		video: new VideoSourceDescriptor(sources)
+	});
 };
 
-function getVideos(pageUrl, page) {
-    const targetUrl = page > 1 ? `${pageUrl}${pageUrl.includes("?") ? "&" : "?"}p=${page - 1}` : pageUrl;
-    const resp = http.GET(targetUrl, HEADERS, false);
-
-    if (!resp.isOk) {
-        throw new ScriptException(`HTTP Error ${resp.code} fetching ${targetUrl}`);
-    }
-
-    const videos = [];
-    const blocks = resp.body.split(/<div[^>]+class=["'][^"']*thumb-block[^"']*["']/i);
-    blocks.shift();
-
-    if (blocks.length === 0) {
-        throw new ScriptException("0 video blocks parsed (HTML length: " + resp.body.length + ")");
-    }
-
-    for (let i = 0; i < blocks.length; i++) {
-        const block = blocks[i];
-        const linkMatch = block.match(/href=["'](\/video[^"']+)["'][^>]*title=["']([^"']+)["']/i)
-            || block.match(/title=["']([^"']+)["'][^>]*href=["'](\/video[^"']+)["']/i);
-        const imgMatch = block.match(/data-src=["']([^"']+)["']/i)
-            || block.match(/<img[^>]+src=["']([^"']+)["']/i);
-        const durationMatch = block.match(/<span class=["']duration["']>([^<]+)<\/span>/i);
-
-        if (linkMatch) {
-            const isTitleFirst = !linkMatch[1].startsWith("/");
-            const path = isTitleFirst ? linkMatch[2] : linkMatch[1];
-            const title = decodeEntities(isTitleFirst ? linkMatch[1] : linkMatch[2]);
-            const thumb = imgMatch ? imgMatch[1] : "";
-            const durationStr = durationMatch ? durationMatch[1] : "0";
-            const videoUrl = `${BASE_URL}${path}`;
-
-            videos.push(new PlatformVideo({
-                id: new PlatformID(PLATFORM, videoUrl, config.id),
-                name: title,
-                thumbnails: new Thumbnails(thumb ? [new Thumbnail(thumb, 0)] : []),
-                author: new PlatformAuthorLink(new PlatformID(PLATFORM, "xvideos", config.id), "XVideos", BASE_URL),
-                uploadDate: 0,
-                duration: parseDuration(durationStr),
-                viewCount: 0,
-                url: videoUrl,
-                isLive: false
-            }));
-        }
-    }
-
-    return new VideoPager(videos, videos.length > 0, { pageUrl: pageUrl, page: page }, function () {
-        return getVideos(pageUrl, page + 1);
-    });
-}
-
-function parseDuration(str) {
-    let seconds = 0;
-    const hours = str.match(/(\d+)\s*h/);
-    const mins = str.match(/(\d+)\s*min/);
-    const secs = str.match(/(\d+)\s*sec/);
-    if (hours) seconds += parseInt(hours[1], 10) * 3600;
-    if (mins) seconds += parseInt(mins[1], 10) * 60;
-    if (secs) seconds += parseInt(secs[1], 10);
-    return seconds;
-}
-
-function decodeEntities(str) {
-    return str
-        .replace(/&amp;/g, "&")
-        .replace(/&quot;/g, "\"")
-        .replace(/&#039;/g, "'")
-        .replace(/&apos;/g, "'")
-        .replace(/&lt;/g, "<")
-        .replace(/&gt;/g, ">");
-}
+log("LOADED");
