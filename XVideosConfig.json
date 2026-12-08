@@ -1,27 +1,29 @@
 {
-    "name": "XVideos",
-    "description": "XVideos video platform plugin for Grayjay",
-    "platformUrl": "https://www.xvideos.com",
-    "author": "GreyPluginDev",
-    "authorUrl": "https://github.com/GreyPluginDev",
-    "sourceUrl": "https://raw.githubusercontent.com/GreyPluginDev/grayjay-plugin-xvideos/refs/heads/master/XVideosConfig.json",
-    "repositoryUrl": "https://github.com/GreyPluginDev/grayjay-plugin-xvideos",
-    "scriptUrl": "./XVideosScript.js",
-    "version": 5,
-    "iconUrl": "./icon.png",
-    "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567891",
-    "scriptSignature": "",
-    "scriptPublicKey": "",
-    "packages": ["Http"],
-    "allowEval": false,
-    "allowUrls": [
-        ".xv-app1.com",
-        ".cdn77-pic.xvideos-cdn.com",
-        ".xvideos.com"
-    ],
-    "changelog": {
-        "4": [
-            "Update sourceUrl"
-        ]
-    }
+	"name": "XVideos",
+	"description": "XVideos video platform plugin for Grayjay with playlists, channels, and search",
+	"platformUrl": "https://www.xvideos.com",
+	"author": "Chad Stubblefield",
+	"authorUrl": "https://github.com/chadstubblefield78-dot",
+	"sourceUrl": "https://raw.githubusercontent.com/chadstubblefield78-dot/grayjay-plugin-xvideos-gay/refs/heads/master/XVideosConfig.json",
+	"repositoryUrl": "https://github.com/chadstubblefield78-dot/grayjay-plugin-xvideos-gay",
+	"scriptUrl": "./XVideosScript.js",
+	"version": 14,
+	"iconUrl": "https://www.xvideos.com/favicon.ico",
+	"id": "a1b2c3d4-e5f6-7890-abcd-ef1234567891",
+	"scriptSignature": "",
+	"scriptPublicKey": "",
+	"packages": [
+		"Http",
+		"DOMParser"
+	],
+	"allowAllHttpHeaderAccess": true,
+	"allowEval": true,
+	"allowUrls": [
+		"xvideos.com",
+		".xvideos.com",
+		"xvideos-cdn.com",
+		".xvideos-cdn.com",
+		".xv-app1.com",
+		".cdn77-pic.xvideos-cdn.com"
+	]
 }
